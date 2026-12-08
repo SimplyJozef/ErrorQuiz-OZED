@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { EXAMPLES, findExample, type Example, type Question } from "@/lib/examples";
+import { buildQuiz, SAMPLES, type Question, type Quiz } from "@/lib/quiz";
 import { AnnotatedError } from "./AnnotatedError";
 
 type QState = {
@@ -19,23 +19,23 @@ export function QuizApp() {
   const [phase, setPhase] = useState<Phase>("input");
   const [raw, setRaw] = useState("");
   const [notFound, setNotFound] = useState(false);
-  const [example, setExample] = useState<Example | null>(null);
+  const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [states, setStates] = useState<QState[]>([]);
   const [current, setCurrent] = useState(0);
   const [solved, setSolved] = useState<boolean | null>(null);
 
-  const questions = example?.questions ?? [];
+  const questions = quiz?.questions ?? [];
   const highlights = questions.filter((_, i) => states[i]?.status !== "open").map((q) => q.highlight);
 
   function start() {
-    const ex = findExample(raw);
-    if (!ex) {
+    const q = buildQuiz(raw);
+    if (!q) {
       setNotFound(true);
       return;
     }
     setNotFound(false);
-    setExample(ex);
-    setStates(ex.questions.map(freshState));
+    setQuiz(q);
+    setStates(q.questions.map(freshState));
     setCurrent(0);
     setSolved(null);
     setPhase("quiz");
@@ -68,7 +68,7 @@ export function QuizApp() {
   function reset() {
     setPhase("input");
     setRaw("");
-    setExample(null);
+    setQuiz(null);
     setStates([]);
   }
 
@@ -100,7 +100,7 @@ export function QuizApp() {
           />
           {notFound && (
             <p role="alert" className="rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-sm">
-              Prototyp zatiaľ pozná len pripravené príklady. Vyber jeden z nich nižšie.
+              V texte sme nenašli chybové hlásenie Pythonu. Skopíruj celý výpis až po posledný riadok s typom chyby (napr. NameError: …).
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
@@ -112,22 +112,22 @@ export function QuizApp() {
               Vytvoriť kvíz
             </button>
             <span className="text-sm text-muted">alebo skús príklad:</span>
-            {EXAMPLES.map((ex) => (
+            {SAMPLES.map((s) => (
               <button
-                key={ex.id}
-                onClick={() => { setRaw(ex.text); setNotFound(false); }}
+                key={s.label}
+                onClick={() => { setRaw(s.text); setNotFound(false); }}
                 className="rounded-full border border-line px-3 py-1 text-sm transition hover:border-accent hover:text-accent"
               >
-                {ex.label}
+                {s.label}
               </button>
             ))}
           </div>
         </section>
       )}
 
-      {phase !== "input" && example && (
+      {phase !== "input" && quiz && (
         <section className="space-y-6">
-          <AnnotatedError text={example.text} errorType={example.errorType} highlights={highlights} />
+          <AnnotatedError lines={quiz.lines} errorType={quiz.errorType} highlights={highlights} />
 
           {phase === "quiz" && questions[current] && (
             <QuestionCard
@@ -178,7 +178,7 @@ export function QuizApp() {
       )}
 
       <footer className="mt-16 border-t border-line pt-4 text-xs text-muted">
-        Prototyp (proof of concept) · kvízy sú pripravené vopred, nič sa neukladá.
+        Prototyp (proof of concept) · zatiaľ len chyby Pythonu, nič sa neukladá.
       </footer>
     </div>
   );
