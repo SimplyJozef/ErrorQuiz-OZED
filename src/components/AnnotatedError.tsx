@@ -1,28 +1,26 @@
-import type { Highlight } from "@/lib/examples";
+import type { Highlight } from "@/lib/quiz";
 
 /** Zobrazí hlášku a zvýrazní časti, na ktoré sa už kvíz pýtal. */
 export function AnnotatedError({
-  text,
+  lines,
   errorType,
   highlights,
 }: {
-  text: string;
+  lines: string[];
   errorType: string;
   highlights: Highlight[];
 }) {
-  const lines = text.split("\n");
   const errorIdx = lines.length - 1;
 
   function renderLine(line: string, i: number) {
-    const h = highlights.find((x) => x.line === i && line.includes(x.text));
+    const h = highlights.find((x) => x.line === i && x.start >= 0);
     if (!h) return line === "" ? " " : line;
-    const at = line.indexOf(h.text);
     return [
-      line.slice(0, at),
+      line.slice(0, h.start),
       <mark key="m" className="rounded bg-accent/25 px-0.5 text-code-fg ring-1 ring-accent/60">
-        {h.text}
+        {line.slice(h.start, h.end)}
       </mark>,
-      line.slice(at + h.text.length),
+      line.slice(h.end),
     ];
   }
 
