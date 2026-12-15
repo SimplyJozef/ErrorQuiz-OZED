@@ -8,9 +8,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/quiz.test.ts"
+    "test": "node --test src/lib/quiz.test.ts src/lib/modelQuiz.test.ts",
+    "proxy": "node --env-file=.env.local scripts/model-proxy.ts",
+    "tunnel": "ngrok http 11435"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
