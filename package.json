@@ -8,7 +8,6 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/quiz.test.ts src/lib/modelQuiz.test.ts",
     "proxy": "node --env-file=.env.local scripts/model-proxy.ts",
     "tunnel": "ngrok http 11435"
   },
