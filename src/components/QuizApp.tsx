@@ -2,7 +2,39 @@
 
 import { useState } from "react";
 import { buildQuiz, SAMPLES, type Question, type Quiz } from "@/lib/quiz";
+import { MODEL_SAMPLES } from "@/lib/modelQuiz";
 import { AnnotatedError } from "./AnnotatedError";
+
+type Mode = "python" | "local" | "claude";
+
+const MODES = {
+  python: {
+    tab: "Python",
+    label: "ErrorQuiz · Python",
+    intro: "Vlož chybu, ktorú ti vyhodil Python. Namiesto hotovej odpovede dostaneš pár otázok, na ktoré nájdeš odpoveď priamo v hláške.",
+    placeholder: 'Traceback (most recent call last):\n  File "main.py", line 3, in <module>\n    ...\nNameError: name \'x\' is not defined',
+    samples: SAMPLES,
+    footer: "Prototyp (proof of concept) · zatiaľ len chyby Pythonu, nič sa neukladá.",
+  },
+  local: {
+    tab: "Iné jazyky · lokálny model",
+    label: "ErrorQuiz · lokálny model",
+    intro: "Vlož chybu z ľubovoľného jazyka. Hlásenie rozoberie jazykový model, ktorý beží na našom počítači, a z neho poskladáme otázky.",
+    placeholder: "TypeError: Cannot read properties of undefined (reading 'name')\n    at main (/app/index.js:4:20)",
+    samples: MODEL_SAMPLES,
+    footer: "Prototyp · hlásenie rozoberá lokálny jazykový model, ktorý sa môže pomýliť. Nič sa neukladá.",
+  },
+  claude: {
+    tab: "Iné jazyky · Claude API",
+    label: "ErrorQuiz · Claude API",
+    intro: "Rovnaký kvíz ako s lokálnym modelom, len hlásenie rozoberie model Claude cez API. Zvládne naraz celú triedu.",
+    placeholder: "TypeError: Cannot read properties of undefined (reading 'name')\n    at main (/app/index.js:4:20)",
+    samples: MODEL_SAMPLES,
+    footer: "Prototyp · hlásenie rozoberá jazykový model Claude, ktorý sa môže pomýliť. Nič sa neukladá.",
+  },
+};
+
+const PY_NOT_FOUND = "V texte sme nenašli chybové hlásenie Pythonu. Skopíruj celý výpis až po posledný riadok s typom chyby (napr. NameError: …).";
 
 type QState = {
   attempts: number;
@@ -17,8 +49,10 @@ const freshState = (): QState => ({ attempts: 0, hintLevel: 0, wrong: [], status
 
 export function QuizApp() {
   const [phase, setPhase] = useState<Phase>("input");
+  const [mode, setMode] = useState<Mode>("python");
   const [raw, setRaw] = useState("");
-  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [states, setStates] = useState<QState[]>([]);
   const [current, setCurrent] = useState(0);
@@ -27,13 +61,32 @@ export function QuizApp() {
   const questions = quiz?.questions ?? [];
   const highlights = questions.filter((_, i) => states[i]?.status !== "open").map((q) => q.highlight);
 
-  function start() {
-    const q = buildQuiz(raw);
-    if (!q) {
-      setNotFound(true);
+  async function start() {
+    setError(null);
+    if (mode === "python") {
+      const q = buildQuiz(raw);
+      if (q) open(q);
+      else setError(PY_NOT_FOUND);
       return;
     }
-    setNotFound(false);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/quiz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: raw, provider: mode }),
+      });
+      const data = await res.json();
+      if (res.ok) open(data);
+      else setError(data.error);
+    } catch {
+      setError("Nepodarilo sa spojiť so serverom.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function open(q: Quiz) {
     setQuiz(q);
     setStates(q.questions.map(freshState));
     setCurrent(0);
@@ -70,21 +123,43 @@ export function QuizApp() {
     setRaw("");
     setQuiz(null);
     setStates([]);
+    setError(null);
   }
+
+  function switchMode(m: Mode) {
+    reset();
+    setMode(m);
+  }
+
+  const m = MODES[mode];
 
   const firstTry = states.filter((s) => s.status === "correct" && s.attempts === 1 && s.hintLevel === 0).length;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
+      <nav className="mb-8 flex flex-col gap-1 rounded-lg sm:flex-row border border-line bg-card p-1 text-sm" aria-label="Režim">
+        {(Object.keys(MODES) as Mode[]).map((key) => (
+          <button
+            key={key}
+            onClick={() => switchMode(key)}
+            disabled={loading}
+            aria-current={mode === key ? "page" : undefined}
+            className={[
+              "flex-1 rounded-md px-3 py-2 transition disabled:cursor-not-allowed",
+              mode === key ? "bg-accent font-medium text-accent-fg" : "text-muted hover:text-fg",
+            ].join(" ")}
+          >
+            {MODES[key].tab}
+          </button>
+        ))}
+      </nav>
+
       <header className="mb-10">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">ErrorQuiz · Python</p>
+        <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">{m.label}</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
           Nauč sa čítať chybové hlásenia
         </h1>
-        <p className="mt-3 max-w-xl text-muted">
-          Vlož chybu, ktorú ti vyhodil Python. Namiesto hotovej odpovede dostaneš pár otázok,
-          na ktoré nájdeš odpoveď priamo v hláške.
-        </p>
+        <p className="mt-3 max-w-xl text-muted">{m.intro}</p>
       </header>
 
       {phase === "input" && (
@@ -93,29 +168,30 @@ export function QuizApp() {
           <textarea
             id="err"
             value={raw}
-            onChange={(e) => { setRaw(e.target.value); setNotFound(false); }}
-            placeholder={'Traceback (most recent call last):\n  File "main.py", line 3, in <module>\n    ...\nNameError: name \'x\' is not defined'}
+            onChange={(e) => { setRaw(e.target.value); setError(null); }}
+            placeholder={m.placeholder}
             spellCheck={false}
             className="h-56 w-full resize-y rounded-lg border border-line bg-code p-4 font-mono text-sm text-code-fg outline-none placeholder:text-code-fg/35 focus:border-accent"
           />
-          {notFound && (
+          {error && (
             <p role="alert" className="rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-sm">
-              V texte sme nenašli chybové hlásenie Pythonu. Skopíruj celý výpis až po posledný riadok s typom chyby (napr. NameError: …).
+              {error}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={start}
-              disabled={!raw.trim()}
+              disabled={!raw.trim() || loading}
               className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Vytvoriť kvíz
+              {loading ? "Model číta hlásenie…" : "Vytvoriť kvíz"}
             </button>
             <span className="text-sm text-muted">alebo skús príklad:</span>
-            {SAMPLES.map((s) => (
+            {m.samples.map((s) => (
               <button
                 key={s.label}
-                onClick={() => { setRaw(s.text); setNotFound(false); }}
+                onClick={() => { setRaw(s.text); setError(null); }}
+                disabled={loading}
                 className="rounded-full border border-line px-3 py-1 text-sm transition hover:border-accent hover:text-accent"
               >
                 {s.label}
@@ -127,7 +203,7 @@ export function QuizApp() {
 
       {phase !== "input" && quiz && (
         <section className="space-y-6">
-          <AnnotatedError lines={quiz.lines} errorType={quiz.errorType} highlights={highlights} />
+          <AnnotatedError lines={quiz.lines} errorType={quiz.errorType} errorAt={quiz.errorAt} highlights={highlights} />
 
           {phase === "quiz" && questions[current] && (
             <QuestionCard
@@ -178,7 +254,7 @@ export function QuizApp() {
       )}
 
       <footer className="mt-16 border-t border-line pt-4 text-xs text-muted">
-        Prototyp (proof of concept) · zatiaľ len chyby Pythonu, nič sa neukladá.
+        {m.footer}
       </footer>
     </div>
   );
@@ -221,7 +297,7 @@ function QuestionCard(props: {
               disabled={done || isWrong}
               className={[
                 "rounded-lg border px-4 py-3 text-left text-sm transition",
-                q.key === "meaning" ? "" : "font-mono",
+                ["meaning", "cause", "fix"].includes(q.key) ? "" : "font-mono",
                 showCorrect ? "border-good bg-good/10" : isWrong ? "border-bad/50 bg-bad/5 text-muted line-through" : "border-line hover:border-accent",
                 done && !showCorrect && !isWrong ? "opacity-50" : "",
               ].join(" ")}

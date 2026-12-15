@@ -4,14 +4,14 @@ import type { Highlight } from "@/lib/quiz";
 export function AnnotatedError({
   lines,
   errorType,
+  errorAt,
   highlights,
 }: {
   lines: string[];
   errorType: string;
+  errorAt: number;
   highlights: Highlight[];
 }) {
-  const errorIdx = lines.length - 1;
-
   function renderLine(line: string, i: number) {
     const h = highlights.find((x) => x.line === i && x.start >= 0);
     if (!h) return line === "" ? " " : line;
@@ -32,7 +32,7 @@ export function AnnotatedError({
       </div>
       <pre className="overflow-x-auto p-4 font-mono text-sm leading-relaxed text-code-fg">
         {lines.map((l, i) => (
-          <div key={i} className={i === errorIdx ? "text-[#ff9b8a]" : undefined}>
+          <div key={i} className={i === errorAt ? "text-[#ff9b8a]" : undefined}>
             {renderLine(l, i)}
           </div>
         ))}

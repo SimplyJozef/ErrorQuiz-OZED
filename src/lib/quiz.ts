@@ -4,7 +4,7 @@ import { parsePythonError } from "./parser.ts";
 export type Highlight = { line: number; start: number; end: number };
 
 export type Question = {
-  key: "line" | "type" | "meaning" | "token";
+  key: "line" | "type" | "meaning" | "token" | "cause" | "fix";
   prompt: string;
   options: string[];
   correct: string;
@@ -16,6 +16,7 @@ export type Question = {
 export type Quiz = {
   lines: string[];
   errorType: string;
+  errorAt: number;
   questions: Question[];
 };
 
@@ -26,7 +27,7 @@ const PY_KEYWORDS = new Set([
   "return", "try", "while", "with", "yield",
 ]);
 
-function shuffle<T>(arr: T[]): T[] {
+export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -39,7 +40,7 @@ function pickOthers(pool: string[], exclude: string, n: number): string[] {
   return shuffle(pool.filter((x) => x !== exclude)).slice(0, n);
 }
 
-function mark(lines: string[], line: number, text: string, from = 0): Highlight {
+export function mark(lines: string[], line: number, text: string, from = 0): Highlight {
   const start = lines[line].indexOf(text, from);
   return { line, start, end: start + text.length };
 }
@@ -132,7 +133,7 @@ export function buildQuiz(input: string): Quiz | null {
     }
   }
 
-  return { lines, errorType, questions };
+  return { lines, errorType, errorAt, questions };
 }
 
 export const SAMPLES: { label: string; text: string }[] = [
